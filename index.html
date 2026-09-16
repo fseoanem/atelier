@@ -1952,6 +1952,8 @@ ESTAMPADOS RECOMENDADOS:
      VIBE: con actitud, elegante con energía nocturna, más atrevido que el día a día pero sin perder su estilo personal.`
 }
 
+MUY IMPORTANTE — DIFERENCIACIÓN ENTRE OCASIONES: "Día a día", "Trabajo" y "Noche Carrete" deben sentirse claramente distintos entre sí, no versiones ligeramente cambiadas del mismo outfit. Antes de sugerir, pregúntate: ¿este look se sentiría fuera de lugar en las otras 2 ocasiones? Si un outfit funcionaría igual de bien como "trabajo" que como "día a día", ajústalo para que sea inequívocamente uno u otro (ej: agrega blazer y zapatos de taco para que sea claramente de oficina, o cambia a zapatillas y algo más relajado para que sea claramente casual).
+
 CLOSET DISPONIBLE:
 ${closetSummary || 'Closet vacío — sugiere outfits genéricos apropiados para su perfil'}
 
@@ -1960,10 +1962,14 @@ IMPORTANTE sobre las NOTAS: Son preferencias personales o tips de estilo, no res
 ${currentOutfitImageBase64 && currentOutfitFromCloset ? `La usuaria quiere armar un outfit basado en esta prenda de su closet: "${closetItems.find(i => i.image === currentOutfitImageBase64)?.name || 'prenda seleccionada'}". Usa esa prenda como pieza central.` : currentOutfitImageBase64 ? 'La usuaria sube una prenda específica (imagen adjunta). Basa el outfit en ella.' : ''}
 
 ${(() => {
-    const likes = outfitFeedbackMemory.filter(f => f.type === 'like').slice(-5);
-    const dislikes = outfitFeedbackMemory.filter(f => f.type === 'dislike').slice(-8);
+    // Solo se aplica feedback general (sin ocasión guardada, de antes de este cambio)
+    // o feedback de la MISMA ocasión que se está pidiendo ahora — así un "no me gusta"
+    // de día a día no contamina las sugerencias de trabajo o noche carrete, y viceversa.
+    const relevant = f => !f.ocasion || f.ocasion === preferencias.ocasion;
+    const likes = outfitFeedbackMemory.filter(f => f.type === 'like' && relevant(f)).slice(-5);
+    const dislikes = outfitFeedbackMemory.filter(f => f.type === 'dislike' && relevant(f)).slice(-8);
     if (!likes.length && !dislikes.length) return '';
-    let fb = 'FEEDBACK DE OUTFITS ANTERIORES (aplica obligatoriamente):\n';
+    let fb = `FEEDBACK DE OUTFITS ANTERIORES PARA ESTA MISMA OCASIÓN (aplica obligatoriamente):\n`;
     if (likes.length) {
       fb += likes.map(f => `✓ Le ENCANTÓ "${f.nombre}" — prendas: ${(f.prendas||[]).join(', ')}`).join('\n') + '\n';
       fb += '→ Busca combinaciones similares en estilo y tipo de prendas.\n';
@@ -2178,6 +2184,7 @@ function outfitFeedback(btn, type, idx) {
       type: 'like',
       nombre: outfit.nombre || '',
       prendas: outfit.prendas || [],
+      ocasion: preferencias.ocasion,
       savedAt: new Date().toISOString()
     });
     if (outfitFeedbackMemory.length > 30) outfitFeedbackMemory.shift();
@@ -2205,10 +2212,11 @@ function saveDislikeFeedback(idx) {
     nombre: outfit.nombre || '',
     prendas: outfit.prendas || [],
     reason: reason || '',
+    ocasion: preferencias.ocasion,
     savedAt: new Date().toISOString()
   });
   if (outfitFeedbackMemory.length > 30) outfitFeedbackMemory.shift();
-  localStorage.setItem('atelier_outfit_feedback', JSON.stringify(outfitFeedbackMemory));
+  syncFeedback();
   document.getElementById(`outfit-feedback-${idx}`).innerHTML =
     '<span style="font-size:0.72rem; color:var(--light-text); letter-spacing:0.1em;">✗ Anotado — lo tendré en cuenta para las próximas sugerencias</span>';
 }
