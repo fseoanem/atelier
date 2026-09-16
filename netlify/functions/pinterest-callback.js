@@ -6,7 +6,7 @@ const SB_URL = 'https://alptcinuozcuuhpyhzgi.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFscHRjaW51b3pjdXVocHloemdpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyMTkxODQsImV4cCI6MjA4OTc5NTE4NH0.eMW29TrdKYlnXGi7Nad3_1KTKMm2yOLua80Je5yQCHY';
 
 async function sbSetServer(key, value) {
-  await fetch(`${SB_URL}/rest/v1/atelier_data`, {
+  await fetch(`${SB_URL}/rest/v1/atelier_data?on_conflict=key`, {
     method: 'POST',
     headers: {
       apikey: SB_KEY,

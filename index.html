@@ -1221,7 +1221,7 @@ async function sbGet(key) {
 
 async function sbSet(key, value) {
   try {
-    await fetch(`${_SB_URL}/rest/v1/atelier_data`, {
+    await fetch(`${_SB_URL}/rest/v1/atelier_data?on_conflict=key`, {
       method: 'POST',
       headers: {
         'apikey': _SB_KEY,
