@@ -777,6 +777,7 @@
     <button class="active" onclick="showSection('closet', this)">Mi Closet</button>
     <button onclick="showSection('outfits', this)">Crear Outfit</button>
     <button onclick="showSection('perfil', this)">Mi Perfil</button>
+    <button onclick="showSection('pinterest', this); loadPinterestBoards();">Inspiración Pinterest</button>
     <button onclick="openApiKeyModal()" title="Configurar API Key" style="font-size:0.65rem; opacity:0.7; border-bottom-color:transparent;">⚙ API Key</button>
   </nav>
 </header>
@@ -1076,6 +1077,30 @@
 
     </div>
   </div>
+
+  <div class="section" id="pinterest">
+    <div class="page-header">
+      <h2>Inspiración de <em>Pinterest</em></h2>
+      <p>Conecta tus tableros para que las sugerencias de outfit se inspiren también en tu estilo guardado</p>
+    </div>
+
+    <div class="profile-grid">
+      <div class="profile-card" style="grid-column: span 2;">
+        <div id="pinterestDisconnected">
+          <p style="font-size:0.8rem; color:var(--light-text); margin-bottom:1rem; line-height:1.6;">Conecta tu cuenta de Pinterest para elegir qué tableros usar como inspiración de estilo. No reemplazan tu closet ni limitan las sugerencias — son solo inspiración adicional.</p>
+          <a href="/.netlify/functions/pinterest-auth-url" class="btn-primary" style="display:inline-block; text-decoration:none;">Conectar Pinterest</a>
+        </div>
+        <div id="pinterestConnected" style="display:none;">
+          <p style="font-size:0.8rem; color:var(--light-text); margin-bottom:1rem; line-height:1.6;">Elige qué tableros quieres usar como inspiración (por ejemplo, solo los de moda — deja afuera recetas, decoración, etc.).</p>
+          <div id="pinterestBoardsList" style="display:flex; flex-direction:column; gap:0.5rem; margin-bottom:1.2rem;">
+            <span style="font-size:0.75rem; color:var(--light-text);">Cargando tableros...</span>
+          </div>
+          <button class="btn-primary" onclick="savePinterestBoardSelection()">Guardar selección</button>
+          <a href="/.netlify/functions/pinterest-auth-url" style="margin-left:1rem; font-size:0.75rem; color:var(--light-text);">Reconectar Pinterest</a>
+        </div>
+      </div>
+    </div>
+  </div>
 </main>
 
 <!-- MODAL: AGREGAR PRENDA -->
@@ -1226,15 +1251,84 @@ function syncFeedback() {
   sbSet('feedback', outfitFeedbackMemory);
 }
 
+// =================== PINTEREST ===================
+function syncPinterestBoards() {
+  try { localStorage.setItem('atelier_pinterest_boards', JSON.stringify(pinterestSelectedBoards)); } catch(_) {}
+  sbSet('pinterest_boards', pinterestSelectedBoards);
+}
+
+async function loadPinterestBoards() {
+  const listEl = document.getElementById('pinterestBoardsList');
+  const disconnectedEl = document.getElementById('pinterestDisconnected');
+  const connectedEl = document.getElementById('pinterestConnected');
+  try {
+    const res = await fetch('/.netlify/functions/pinterest-boards');
+    if (res.status === 401) {
+      disconnectedEl.style.display = 'block';
+      connectedEl.style.display = 'none';
+      return;
+    }
+    if (!res.ok) throw new Error('boards fetch failed');
+    const data = await res.json();
+    const boards = data.boards || [];
+    const selectedIds = new Set(pinterestSelectedBoards.map(b => b.id));
+    disconnectedEl.style.display = 'none';
+    connectedEl.style.display = 'block';
+    listEl.innerHTML = boards.length
+      ? boards.map(b => `
+        <label style="display:flex; align-items:center; gap:0.6rem; font-size:0.8rem; cursor:pointer;">
+          <input type="checkbox" data-board-id="${b.id}" data-board-name="${(b.name || '').replace(/"/g,'&quot;')}" ${selectedIds.has(b.id) ? 'checked' : ''}>
+          ${b.name || 'Sin nombre'}
+        </label>
+      `).join('')
+      : '<span style="font-size:0.75rem; color:var(--light-text);">No se encontraron tableros en tu cuenta.</span>';
+  } catch (e) {
+    listEl.innerHTML = '<span style="font-size:0.75rem; color:var(--terracotta);">No se pudieron cargar los tableros. Intenta de nuevo.</span>';
+  }
+}
+
+function savePinterestBoardSelection() {
+  const checked = Array.from(document.querySelectorAll('#pinterestBoardsList input[type="checkbox"]:checked'));
+  pinterestSelectedBoards = checked.map(c => ({ id: c.dataset.boardId, name: c.dataset.boardName }));
+  syncPinterestBoards();
+  showToast('Tableros guardados');
+}
+
+async function fetchPinterestInspiration() {
+  if (!pinterestSelectedBoards || !pinterestSelectedBoards.length) return null;
+  try {
+    const ids = pinterestSelectedBoards.map(b => b.id).join(',');
+    const res = await fetch(`/.netlify/functions/pinterest-pins?boards=${encodeURIComponent(ids)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.pins && data.pins.length ? data.pins : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 async function initData() {
-  const [sbCloset, sbProfile, sbCorrections, sbFeedback] = await Promise.all([
-    sbGet('closet'), sbGet('profile'), sbGet('corrections'), sbGet('feedback')
+  const [sbCloset, sbProfile, sbCorrections, sbFeedback, sbPinterestBoards] = await Promise.all([
+    sbGet('closet'), sbGet('profile'), sbGet('corrections'), sbGet('feedback'), sbGet('pinterest_boards')
   ]);
   if (sbCloset) { closetItems = sbCloset; }
   if (sbProfile) { userProfile = sbProfile; }
   if (sbCorrections) { correctionMemory = sbCorrections; }
   if (sbFeedback) { outfitFeedbackMemory = sbFeedback; }
+  if (sbPinterestBoards) { pinterestSelectedBoards = sbPinterestBoards; }
   renderCloset();
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('pinterest') === 'connected') {
+    history.replaceState({}, '', location.pathname);
+    showToast('Pinterest conectado');
+    const pinterestBtn = document.querySelector('nav button[onclick*="pinterest"]');
+    if (pinterestBtn) showSection('pinterest', pinterestBtn);
+    loadPinterestBoards();
+  } else if (params.get('pinterest') === 'error') {
+    history.replaceState({}, '', location.pathname);
+    showToast('No se pudo conectar Pinterest — intenta de nuevo');
+  }
 }
 
 // =================== API KEY ===================
@@ -1356,6 +1450,7 @@ let currentClothingBase64 = null;
 let lastAISuggestion = null;
 let correctionMemory = JSON.parse(localStorage.getItem('atelier_corrections') || '[]');
 let outfitFeedbackMemory = JSON.parse(localStorage.getItem('atelier_outfit_feedback') || '[]');
+let pinterestSelectedBoards = JSON.parse(localStorage.getItem('atelier_pinterest_boards') || '[]');
 let lastGeneratedOutfits = [];
 
 // Multi-upload queue
@@ -1783,7 +1878,9 @@ async function generarOutfit() {
     `${getCategoryLabel(item.category)}: "${item.name || 'sin nombre'}" (color: ${item.color || 'no especificado'}, ocasión: ${item.ocasion || 'versátil'}${item.notas ? `, NOTAS: ${item.notas}` : ''})`
   ).join('\n');
 
-  const prompt = `Eres una stylist personal experta con profundo conocimiento de moda editorial y tendencias de Pinterest. 
+  const pinterestInspiration = await fetchPinterestInspiration();
+
+  const prompt = `Eres una stylist personal experta con profundo conocimiento de moda editorial y tendencias de Pinterest.
   
 PERFIL DE LA USUARIA:
 - IMC: ${userProfile.imc} (figura curvilínea, talla mediana-grande)  
@@ -1877,6 +1974,10 @@ ${(() => {
     }
     return fb;
   })()}
+
+${pinterestInspiration ? `INSPIRACIÓN DE TABLEROS DE PINTEREST DE LA USUARIA (uso como referencia de estilo libre — NO te limites a recrear solo estos looks, son solo inspiración de tipos de prendas, combinaciones y colores que le gustan; combínala con tu propio criterio y con el closet disponible):
+${pinterestInspiration.map(p => `- "${p.title || 'Sin título'}"${p.description ? `: ${p.description}` : ''}`).join('\n')}
+` : ''}
 TAREA: Sugiere 3 outfits completos usando prendas del closet cuando sea posible.
 
 Responde SOLO con un JSON válido (sin texto extra, sin markdown), con este formato exacto:
