@@ -14,7 +14,8 @@ Todo el proyecto vive en un solo archivo: `index.html` (muy grande, ~1.7MB, porq
 ## Lógica de colores importante
 La usuaria tiene paletas de color definidas según lo que le queda bien **cerca de la cara**. La regla clave:
 - Si se viste toda de un color que no le favorece (ej. negro), puede compensar con un accesorio del color correcto cerca de la cara (ej. aros o pañuelo rosado) para iluminar el rostro.
-- Las paletas están configuradas en la sección **Mi Perfil**.
+- Base Otoño (cálidos, opacos, bajo contraste) para el cuerpo; acentos Primavera cerca del rostro, de preferencia en accesorios.
+- Las reglas completas están en el prompt de `Crear Outfit` dentro de `index.html` (buscar "Colorimetría:") y en la sección **Mi Perfil**.
 
 ## Stack técnico
 - HTML + CSS + JavaScript vanilla — sin frameworks, sin build tools
